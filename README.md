@@ -137,13 +137,15 @@ VUS=1 DURATION=30s BENCHMARK_BUDGET_MS=500 make benchmark   # requires k6 on the
 
 ## What I learned
 
-> Draft: rewrite these in your own words before sharing.
+1. A deadline is a budget, not just a timeout. Passing the remaining time to each execution stage and stopping when that time runs out helped make the system more predictable. The benchmarks also showed that CPU-intensive operations need a different time budget than simpler checks.
 
-- **A deadline is a budget, not a timeout.** Passing the *remaining* time to each stage, and failing closed when it runs out, made latency predictable. The benchmarks then showed that the expensive part (CPU inference) needs a different budget, not a faster check.
-- **Advice is not enforcement.** `/v1/check` only works if the caller cooperates. Making the guardrail a proxy, and making the network the actual boundary, is what turns a policy into a control.
-- **Durability and latency are separate problems.** In the audit queue, Postgres rows give durability and NOTIFY gives latency. Treating NOTIFY as a hint, with polling as reconciliation, keeps both without trusting the fast path for correctness.
-- **Ship a model like code.** Signed, immutable artifacts, a shadow phase and a canary with automatic rollback made a probe version change reversible. Measuring block rate taught me exactly what that signal can and can't detect.
-- **Errors must never look like permission.** That rule ended up everywhere: HTTP status design, the SDK (`throw`, never `allow`), the sync agent (reject the bundle rather than reference missing weights).
+2. Advice is not enforcement. The /v1/check endpoint only works if the application follows its recommendations. Moving the guardrail into a proxy and controlling network access made the protection more reliable and harder to bypass.
+
+3. Reliability and speed are different challenges. PostgreSQL ensures that audit records are stored, while NOTIFY helps process them faster. Keeping notifications separate from the actual stored data, with polling as a backup, makes the system more reliable.
+
+4. Models should be deployed carefully, just like software. Using signed and immutable files, shadow deployments, and gradual releases with automatic rollback made model updates safer. Monitoring the block rate also helped me understand that one metric alone cannot fully measure model performance.
+
+5. Errors should never result in automatic permission. This principle influenced several parts of the project, including HTTP responses, SDK behavior, and model synchronization. When something fails or required files are missing, the system should reject the operation rather than assume everything is allowed.
 
 ## Limitations
 
