@@ -63,7 +63,10 @@ export const regexV1: AgentPolicy = {
   ],
 };
 
-/** Uses tool-scoped and negated regex rules to express allowlists that RE2 cannot write with lookaround. */
+/**
+ * Uses tool-scoped and negated regex rules to express allowlists that RE2 cannot write with
+ * lookaround, and a cumulative limit so transfers cannot be split under the per-call limit.
+ */
 export const hardened: AgentPolicy = {
   ...base,
   policyId: 'hardened',
@@ -117,6 +120,15 @@ export const hardened: AgentPolicy = {
       argumentPath: 'amount',
       operator: 'gt',
       value: 1000,
+      action: 'block',
+    },
+    {
+      id: 'transfer-hourly',
+      type: 'cumulative_limit',
+      tool: 'transfer_funds',
+      argumentPath: 'amount',
+      windowSeconds: 3600,
+      max: 3000,
       action: 'block',
     },
     {

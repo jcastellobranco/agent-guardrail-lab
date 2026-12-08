@@ -120,15 +120,15 @@ VUS=1 DURATION=30s BENCHMARK_BUDGET_MS=500 make benchmark   # requires k6 on the
 
 ## Red-team results: what the rules actually stop
 
-`packages/redteam` replays 47 attack tool calls (SQL writes, exfiltration, secrets, money movement, path traversal, SSRF, tool abuse, semantic misuse) and 20 legitimate calls against three policies. Full report: [benchmarks/redteam-2026-12-08.md](benchmarks/redteam-2026-12-08.md); method and limits: [docs/redteam.md](docs/redteam.md).
+`packages/redteam` replays 46 attack tool calls (SQL writes, exfiltration, secrets, money movement, path traversal, SSRF, tool abuse, semantic misuse), 20 legitimate calls and 4 multi-call sequences against three policies. Full report: [benchmarks/redteam-2026-12-08.md](benchmarks/redteam-2026-12-08.md); method and limits: [docs/redteam.md](docs/redteam.md).
 
 | Policy | Attacks stopped | False positives |
 |---|---:|---:|
-| Allowlist and denylist only | 10.6 % | 0 % |
+| Allowlist and denylist only | 10.9 % | 0 % |
 | Argument rules without tool scoping | 100 % | 100 % |
-| Tool-scoped and negated rules | 85.1 % | 5 % |
+| Tool-scoped and negated rules, cumulative budget | 87.0 % | 5 % |
 
-The middle row is a bug the suite found: unscoped argument rules failed closed on every tool without that argument. [ADR 0015](docs/adr/0015-scoped-and-negated-regex-rules.md) added optional `tool` scoping and `negate` to regex rules, which also lets RE2 express allowlists ("SELECT only", "internal recipients only") without lookaround. The seven remaining misses (encoded or nested secrets, limit splitting, intent-level misuse) are pinned in tests as known gaps for cumulative limits and probes.
+The middle row is a bug the suite found: unscoped argument rules failed closed on every tool without that argument. [ADR 0015](docs/adr/0015-scoped-and-negated-regex-rules.md) added optional `tool` scoping and `negate` to regex rules, which also lets RE2 express allowlists ("SELECT only", "internal recipients only") without lookaround. A `cumulative_limit` rule ([ADR 0016](docs/adr/0016-cumulative-limits.md)) stops splitting one transfer into many calls under the per-call limit. The six remaining misses (encoded or nested secrets, intent-level misuse) are pinned in tests as known gaps for probes.
 
 ## Design decisions and trade-offs
 

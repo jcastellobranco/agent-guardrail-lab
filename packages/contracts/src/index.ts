@@ -104,6 +104,19 @@ export const RuleSchema = z.discriminatedUnion('type', [
       action: RuleAction,
     })
     .strict(),
+  // Sum of a numeric argument over a sliding window, per agent policy. Stops one large
+  // action from being split into many calls that each pass a per-call limit.
+  z
+    .object({
+      id: Id,
+      type: z.literal('cumulative_limit'),
+      tool: Id,
+      argumentPath: Path,
+      windowSeconds: z.number().int().min(1).max(86_400),
+      max: z.number().finite().positive(),
+      action: RuleAction,
+    })
+    .strict(),
 ]);
 export type Rule = z.infer<typeof RuleSchema>;
 export const ProbeSegment = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/);

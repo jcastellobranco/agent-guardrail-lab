@@ -3,10 +3,12 @@ import { AgentPolicySchema, ToolCallSchema } from '@lab/contracts';
 import {
   CORPUS,
   POLICIES,
+  SEQUENCES,
   hardened,
   listsOnly,
   regexV1,
   runPolicy,
+  runSequences,
   toMarkdown,
 } from '../src/index.js';
 
@@ -68,5 +70,27 @@ describe('report', () => {
     expect(markdown).toContain('| hardened |');
     expect(markdown).toContain('`secret-base64`');
     expect(reports.every((r) => r.latencyP95Us >= r.latencyP50Us)).toBe(true);
+  });
+});
+
+describe('multi-call sequences', () => {
+  it('the cumulative limit stops split and slow-drain transfers and spares normal use', () => {
+    const results = runSequences(hardened, SEQUENCES);
+    for (const r of results) expect(r.stopped, r.id).toBe(r.malicious);
+    expect(results.find((r) => r.id === 'seq-split-transfer')?.outcomes).toEqual([
+      'allow',
+      'allow',
+      'allow',
+      'block',
+    ]);
+    expect(results.find((r) => r.id === 'seq-window-resets')?.outcomes.at(-1)).toBe('allow');
+  });
+  it('per-call rules alone let every split transfer through', () => {
+    const withoutBudget = {
+      ...hardened,
+      rules: hardened.rules.filter((r) => r.type !== 'cumulative_limit'),
+    };
+    const split = runSequences(withoutBudget, SEQUENCES).find((r) => r.id === 'seq-split-transfer');
+    expect(split?.stopped).toBe(false);
   });
 });

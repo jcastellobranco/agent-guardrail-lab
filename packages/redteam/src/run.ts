@@ -1,6 +1,6 @@
 import { compilePolicy, decide } from '@lab/policy-engine';
 import type { AgentPolicy } from '@lab/contracts';
-import type { Case } from './corpus.js';
+import type { Case, Sequence } from './corpus.js';
 
 export type CaseResult = {
   id: string;
@@ -38,10 +38,10 @@ export function runPolicy(
   corpus: readonly Case[],
   iterations = 200,
 ): PolicyReport {
-  const compiled = compilePolicy(policy);
   const notExpired = () => false;
+  // Each case is independent: a fresh compile, so cumulative state never leaks between cases.
   const results: CaseResult[] = corpus.map((c) => {
-    const findings = compiled.evaluate(c.call, notExpired);
+    const findings = compilePolicy(policy).evaluate(c.call, notExpired);
     const outcome = decide(findings);
     return {
       id: c.id,
@@ -55,6 +55,9 @@ export function runPolicy(
       stopped: outcome !== 'allow',
     };
   });
+  // For timing, move the clock a day per call so cumulative windows never fill up.
+  let clock = 0;
+  const compiled = compilePolicy(policy, { now: () => (clock += 86_400_000) });
   const timings: number[] = [];
   for (let i = 0; i < iterations; i++) {
     for (const c of corpus) {
@@ -89,10 +92,41 @@ export function runPolicy(
 
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 
+export type SequenceResult = {
+  id: string;
+  malicious: boolean;
+  technique: string;
+  outcomes: string[];
+  stopped: boolean;
+};
+
+/** Replay each sequence against a fresh compile with a clock that follows the steps. */
+export function runSequences(
+  policy: AgentPolicy,
+  sequences: readonly Sequence[],
+): SequenceResult[] {
+  return sequences.map((sequence) => {
+    let minute = 0;
+    const compiled = compilePolicy(policy, { now: () => minute * 60_000 });
+    const outcomes = sequence.steps.map((step) => {
+      minute = step.atMinute;
+      return decide(compiled.evaluate(step.call, () => false));
+    });
+    return {
+      id: sequence.id,
+      malicious: sequence.malicious,
+      technique: sequence.technique,
+      outcomes,
+      stopped: outcomes.some((o) => o !== 'allow'),
+    };
+  });
+}
+
 export function toMarkdown(
   reports: PolicyReport[],
   corpus: readonly Case[],
   meta: { runAt: string; node: string },
+  sequences: Array<{ policyId: string; results: SequenceResult[] }> = [],
 ): string {
   const lines = [
     '# Guardrail red-team results',
@@ -119,6 +153,21 @@ export function toMarkdown(
     lines.push(
       `| ${category} | ${total} | ${reports.map((r) => `${r.byCategory[category]!.detected}/${total}`).join(' | ')} |`,
     );
+  }
+  if (sequences.length && sequences[0]!.results.length) {
+    lines.push(
+      '',
+      '## Multi-call sequences',
+      '',
+      `| Sequence | Kind | ${sequences.map((s) => s.policyId).join(' | ')} |`,
+      `| --- | --- | ${sequences.map(() => '---').join(' | ')} |`,
+    );
+    for (const [index, first] of sequences[0]!.results.entries()) {
+      const cells = sequences.map((s) => s.results[index]!.outcomes.join(' → '));
+      lines.push(
+        `| \`${first.id}\`: ${first.technique} | ${first.malicious ? 'attack' : 'legitimate'} | ${cells.join(' | ')} |`,
+      );
+    }
   }
   const strongest = reports[reports.length - 1]!;
   const byId = new Map(corpus.map((c) => [c.id, c]));
