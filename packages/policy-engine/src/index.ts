@@ -73,13 +73,16 @@ export function compilePolicy(input: unknown): CompiledPolicy {
           }[rule.operator];
           if (hit) add(rule.action, 'NUMERIC_LIMIT_EXCEEDED', 'rule', rule.id);
         } else {
+          if (rule.tool !== undefined && rule.tool !== call.tool) continue;
           const value = readPath(call, rule.targetPath);
           // Missing or non-string targets cannot silently bypass a sensitive-data rule.
           if (typeof value !== 'string') {
             add('block', 'INVALID_REGEX_TARGET', 'rule', rule.id);
             continue;
           }
-          if (regex!.matcher(value).find()) add(rule.action, 'REGEX_MATCH', 'rule', rule.id);
+          const matched = regex!.matcher(value).find();
+          if (rule.negate ? !matched : matched)
+            add(rule.action, rule.negate ? 'REGEX_NOT_MATCHED' : 'REGEX_MATCH', 'rule', rule.id);
         }
       }
       if (expired()) add('block', 'RULE_DEADLINE_EXCEEDED', 'system');

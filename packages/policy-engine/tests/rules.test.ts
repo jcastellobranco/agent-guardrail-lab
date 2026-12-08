@@ -87,3 +87,51 @@ describe('deterministic rules', () => {
     expect(decide(findings.reverse())).toBe('block');
   });
 });
+describe('tool-scoped and negated regex rules', () => {
+  const scoped: AgentPolicy = {
+    ...policy,
+    tools: { allowlist: ['transfer', 'run_sql', 'send_email'], denylist: [] },
+    rules: [
+      {
+        id: 'select-only',
+        type: 'regex',
+        tool: 'run_sql',
+        targetPath: 'arguments.query',
+        pattern: '(?i)^\\s*(select|with)\\b',
+        negate: true,
+        action: 'block',
+      },
+      {
+        id: 'internal-mail',
+        type: 'regex',
+        tool: 'send_email',
+        targetPath: 'arguments.to',
+        pattern: '(?i)^[a-z0-9._%+-]+@atlas\\.example$',
+        negate: true,
+        action: 'flag',
+      },
+    ],
+  };
+  const findings = (c: ToolCall) => compilePolicy(scoped).evaluate(c, () => false);
+  it('skips scoped rules for other tools instead of failing closed', () =>
+    expect(run(call({ amount: 5 }), scoped)).toBe('allow'));
+  it('negated rule allows a matching value', () =>
+    expect(run(call({ query: 'SELECT 1' }, 'run_sql'), scoped)).toBe('allow'));
+  it('negated rule blocks a non-matching value with its own reason code', () => {
+    const result = findings(call({ query: 'REPLACE INTO t VALUES (1)' }, 'run_sql'));
+    expect(decide(result)).toBe('block');
+    expect(result[0]?.reason).toEqual({
+      code: 'REGEX_NOT_MATCHED',
+      source: 'rule',
+      ruleId: 'select-only',
+    });
+  });
+  it('scoped rule still fails closed on a missing target for its own tool', () =>
+    expect(run(call({}, 'run_sql'), scoped)).toBe('block'));
+  it('negated flag rule flags external recipients', () => {
+    expect(run(call({ to: 'ops@atlas.example' }, 'send_email'), scoped)).toBe('allow');
+    expect(run(call({ to: 'x@evil.example' }, 'send_email'), scoped)).toBe('flag');
+  });
+  it('policies without the new fields behave as before', () =>
+    expect(run(call({ amount: 1, note: 'SECRET-1' }))).toBe('flag'));
+});

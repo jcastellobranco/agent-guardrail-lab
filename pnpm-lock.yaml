@@ -179,6 +179,15 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  packages/redteam:
+    dependencies:
+      '@lab/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@lab/policy-engine':
+        specifier: workspace:*
+        version: link:../policy-engine
+
   packages/sdk:
     dependencies:
       '@lab/contracts':
