@@ -93,8 +93,27 @@ export const RuleSchema = z.discriminatedUnion('type', [
     .object({
       id: Id,
       type: z.literal('regex'),
+      // Optional: apply only to this tool. Unscoped rules apply to every call and
+      // fail closed when the target is missing, so scope argument rules to their tool.
+      tool: Id.optional(),
       targetPath: Path,
       pattern: z.string().min(1).max(256),
+      // Optional: trigger when the pattern does NOT match. RE2 has no lookaround, so
+      // allowlists such as "SELECT only" or "internal recipients only" need negation.
+      negate: z.boolean().optional(),
+      action: RuleAction,
+    })
+    .strict(),
+  // Sum of a numeric argument over a sliding window, per agent policy. Stops one large
+  // action from being split into many calls that each pass a per-call limit.
+  z
+    .object({
+      id: Id,
+      type: z.literal('cumulative_limit'),
+      tool: Id,
+      argumentPath: Path,
+      windowSeconds: z.number().int().min(1).max(86_400),
+      max: z.number().finite().positive(),
       action: RuleAction,
     })
     .strict(),

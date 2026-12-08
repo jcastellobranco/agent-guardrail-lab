@@ -118,6 +118,18 @@ LATENCY_BUDGET_MS=500 docker compose --profile probes up -d --build
 VUS=1 DURATION=30s BENCHMARK_BUDGET_MS=500 make benchmark   # requires k6 on the host
 ```
 
+## Red-team results: what the rules actually stop
+
+`packages/redteam` replays 46 attack tool calls (SQL writes, exfiltration, secrets, money movement, path traversal, SSRF, tool abuse, semantic misuse), 20 legitimate calls and 4 multi-call sequences against three policies. Full report: [benchmarks/redteam-2026-12-08.md](benchmarks/redteam-2026-12-08.md); method and limits: [docs/redteam.md](docs/redteam.md).
+
+| Policy | Attacks stopped | False positives |
+|---|---:|---:|
+| Allowlist and denylist only | 10.9 % | 0 % |
+| Argument rules without tool scoping | 100 % | 100 % |
+| Tool-scoped and negated rules, cumulative budget | 87.0 % | 5 % |
+
+The middle row is a bug the suite found: unscoped argument rules failed closed on every tool without that argument. [ADR 0015](docs/adr/0015-scoped-and-negated-regex-rules.md) added optional `tool` scoping and `negate` to regex rules, which also lets RE2 express allowlists ("SELECT only", "internal recipients only") without lookaround. A `cumulative_limit` rule ([ADR 0016](docs/adr/0016-cumulative-limits.md)) stops splitting one transfer into many calls under the per-call limit. The six remaining misses (encoded or nested secrets, intent-level misuse) are pinned in tests as known gaps for probes.
+
 ## Design decisions and trade-offs
 
 | Decision | Rationale and limitations |
@@ -150,6 +162,7 @@ VUS=1 DURATION=30s BENCHMARK_BUDGET_MS=500 make benchmark   # requires k6 on the
 ## Limitations
 
 - Toy dataset (40 English examples) and a small model: the probes demonstrate the mechanism, not jailbreak-detection quality.
+- The red-team corpus was written by the same author as the rules, so its detection rate is a regression baseline, not a security guarantee.
 - CPU inference does not fit a 50 ms budget under load (see benchmarks); 50 ms is a target, not an SLA.
 - Proxy mode enforces only with network isolation, speaks JSON over HTTP rather than MCP, and handles flagged calls with a deployment setting rather than per-agent policy.
 - Keys live in local files and sync credentials are static. Production would need KMS and rotation, trusted enrollment, mTLS, per-tenant rate limits, and an independent security review.

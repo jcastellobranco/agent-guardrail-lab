@@ -27,7 +27,10 @@ export class MemoryPolicyStore implements PolicyStore {
     if (Date.parse(b.issuedAt) > this.now()) throw new Error('Future bundle');
     const policies = new Map<string, CompiledPolicy>();
     for (const p of b.policies) {
-      policies.set(p.agentId, compilePolicy(p));
+      // Keep cumulative windows across bundle reloads for the same policy.
+      const carried = previous?.policies.get(p.agentId);
+      const counters = carried?.policy.policyId === p.policyId ? carried.counters : undefined;
+      policies.set(p.agentId, compilePolicy(p, { now: this.now, counters }));
     }
     this.tenants.set(b.tenantId, {
       version: b.version,

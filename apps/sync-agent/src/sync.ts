@@ -25,7 +25,7 @@ export async function pull(c: SyncConfig) {
   );
   const next = verifyBundle(JSON.parse(raw), c.keys, c.tenantId);
   if (Date.parse(next.expiresAt) <= Date.now()) throw new Error('Expired incoming bundle');
-  next.policies.forEach(compilePolicy);
+  next.policies.forEach((policy) => compilePolicy(policy));
 
   let previous;
   try {

@@ -56,3 +56,41 @@ describe('policy snapshots', () => {
     expect(store.lookup('tenant-a', 'agent-a', 'valid').revoked).toBe(false);
   });
 });
+describe('cumulative limit state across reloads', () => {
+  const budgeted = {
+    ...policy,
+    rules: [
+      {
+        id: 'hourly',
+        type: 'cumulative_limit' as const,
+        tool: 'transfer',
+        argumentPath: 'amount',
+        windowSeconds: 3600,
+        max: 100,
+        action: 'block' as const,
+      },
+    ],
+  };
+  const spend = (store: MemoryPolicyStore, amount: number) =>
+    store
+      .lookup('tenant-a', 'agent-a', 'x')
+      .policy!.evaluate(
+        { agentId: 'agent-a', tool: 'transfer', arguments: { amount } },
+        () => false,
+      )
+      .some((f) => f.outcome === 'block');
+  it('keeps the window when a new bundle version reloads the same policy', () => {
+    const store = new MemoryPolicyStore();
+    store.replace(bundle(budgeted, Date.now(), 1));
+    expect(spend(store, 80)).toBe(false);
+    store.replace(bundle(budgeted, Date.now(), 2));
+    expect(spend(store, 30)).toBe(true);
+  });
+  it('starts fresh when the agent gets a different policy', () => {
+    const store = new MemoryPolicyStore();
+    store.replace(bundle(budgeted, Date.now(), 1));
+    spend(store, 80);
+    store.replace(bundle({ ...budgeted, policyId: 'p2' }, Date.now(), 2));
+    expect(spend(store, 30)).toBe(false);
+  });
+});

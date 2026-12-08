@@ -12,7 +12,8 @@
     "keys": "node scripts/keys.mjs",
     "demo": "node scripts/demo.mjs",
     "start": "node --env-file-if-exists=.env dist/server.js",
-    "demo:probes": "node scripts/demo-probes.mjs"
+    "demo:probes": "node scripts/demo-probes.mjs",
+    "token": "node scripts/token.mjs"
   },
   "dependencies": {
     "@lab/bundles": "workspace:*",
